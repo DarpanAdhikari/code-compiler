@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
   ChevronRight,
@@ -13,6 +13,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  UploadCloud,
   X,
 } from 'lucide-react'
 import { Badge } from '../../components/ui/Badge'
@@ -28,7 +29,9 @@ interface FileExplorerProps {
   onSelect: (id: string) => void
   onCreate: (path: string) => void
   onRename: (id: string, path: string) => boolean
+  onRenameFolder?: (path: string, newPath: string) => boolean
   onDelete: (id: string) => void
+  onUploadFiles?: (files: File[]) => void
   onClose?: () => void
 }
 
@@ -64,7 +67,9 @@ export function FileExplorer({
   onSelect,
   onCreate,
   onRename,
+  onRenameFolder,
   onDelete,
+  onUploadFiles,
   onClose,
 }: FileExplorerProps) {
   const tree = useMemo(() => buildFileTree(files), [files])
@@ -76,6 +81,11 @@ export function FileExplorer({
   const [renamePath, setRenamePath] = useState('')
   const [renameError, setRenameError] = useState('')
   const [deleteId, setDeleteId] = useState<string | null>(null)
+  const [folderRenamePath, setFolderRenamePath] = useState<string | null>(null)
+  const [folderRenameValue, setFolderRenameValue] = useState('')
+  const [folderRenameError, setFolderRenameError] = useState('')
+  const [dragActive, setDragActive] = useState(false)
+  const uploadInputRef = useRef<HTMLInputElement>(null)
 
   const toggleFolder = (path: string) => {
     setCollapsed((current) => {
@@ -107,6 +117,33 @@ export function FileExplorer({
     setRenameError('')
   }
 
+  const openFolderRename = (path: string) => {
+    setFolderRenamePath(path)
+    setFolderRenameValue(path)
+    setFolderRenameError('')
+  }
+
+  const submitFolderRename = () => {
+    if (!folderRenamePath || !folderRenameValue.trim()) {
+      setFolderRenameError('Enter a folder path.')
+      return
+    }
+    const ok = onRenameFolder?.(folderRenamePath, folderRenameValue.trim())
+    if (!ok) {
+      setFolderRenameError('A file with that path already exists.')
+      return
+    }
+    setFolderRenamePath(null)
+  }
+
+  const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!onUploadFiles) return
+    event.preventDefault()
+    setDragActive(false)
+    const files = Array.from(event.dataTransfer.files)
+    if (files.length) onUploadFiles(files)
+  }
+
   const submitRename = () => {
     if (!renameId) return
     if (!renamePath.trim()) {
@@ -127,25 +164,55 @@ export function FileExplorer({
         const isCollapsed = collapsed.has(node.path)
         return (
           <div key={`folder-${node.path}`}>
-            <button
-              type="button"
-              onClick={() => toggleFolder(node.path)}
-              className="flex w-full items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200"
-              style={{ paddingLeft: `${8 + depth * 12}px` }}
-            >
-              <ChevronRight
-                className={cn(
-                  'h-3.5 w-3.5 shrink-0 transition',
-                  !isCollapsed && 'rotate-90',
+            <div className="group flex items-center gap-1 rounded-lg pr-1 transition hover:bg-slate-100 dark:hover:bg-white/5">
+              <button
+                type="button"
+                onClick={() => toggleFolder(node.path)}
+                className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs font-semibold text-slate-500 transition hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
+                style={{ paddingLeft: `${8 + depth * 12}px` }}
+              >
+                <ChevronRight
+                  className={cn(
+                    'h-3.5 w-3.5 shrink-0 transition',
+                    !isCollapsed && 'rotate-90',
+                  )}
+                />
+                {isCollapsed ? (
+                  <Folder className="h-4 w-4 shrink-0 text-cyan-500/80" />
+                ) : (
+                  <FolderOpen className="h-4 w-4 shrink-0 text-cyan-500/80" />
                 )}
-              />
-              {isCollapsed ? (
-                <Folder className="h-4 w-4 shrink-0 text-cyan-500/80" />
-              ) : (
-                <FolderOpen className="h-4 w-4 shrink-0 text-cyan-500/80" />
-              )}
-              <span className="truncate">{node.name}</span>
-            </button>
+                <span className="truncate">{node.name}</span>
+              </button>
+              {onRenameFolder ? (
+                <DropdownMenu.Root>
+                  <DropdownMenu.Trigger asChild>
+                    <button
+                      type="button"
+                      aria-label={`Actions for folder ${node.path}`}
+                      className="rounded-md p-1 text-slate-400 opacity-0 transition hover:bg-slate-200/70 hover:text-slate-700 focus:opacity-100 group-hover:opacity-100 dark:hover:bg-white/10 dark:hover:text-white data-[state=open]:opacity-100"
+                    >
+                      <MoreHorizontal className="h-3.5 w-3.5" />
+                    </button>
+                  </DropdownMenu.Trigger>
+                  <DropdownMenu.Portal>
+                    <DropdownMenu.Content
+                      align="end"
+                      sideOffset={4}
+                      className="z-[70] min-w-[160px] rounded-xl border border-slate-200 bg-white p-1 shadow-2xl shadow-slate-950/10 dark:border-white/10 dark:bg-surface"
+                    >
+                      <DropdownMenu.Item
+                        className={menuItem}
+                        onSelect={() => openFolderRename(node.path)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Rename folder
+                      </DropdownMenu.Item>
+                    </DropdownMenu.Content>
+                  </DropdownMenu.Portal>
+                </DropdownMenu.Root>
+              ) : null}
+            </div>
             {!isCollapsed && node.children ? renderNodes(node.children, depth + 1) : null}
           </div>
         )
@@ -218,7 +285,24 @@ export function FileExplorer({
   const deleteTarget = files.find((file) => file.id === deleteId)
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white/70 dark:bg-white/[0.02]">
+    <div
+      className="relative flex h-full min-h-0 flex-col bg-white/70 dark:bg-white/[0.02]"
+      onDragOver={(event) => {
+        if (!onUploadFiles) return
+        event.preventDefault()
+        setDragActive(true)
+      }}
+      onDragLeave={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return
+        setDragActive(false)
+      }}
+      onDrop={handleDrop}
+    >
+      {dragActive ? (
+        <div className="pointer-events-none absolute inset-2 z-20 flex items-center justify-center rounded-xl border-2 border-dashed border-cyan-400/70 bg-white/90 p-4 text-center text-xs font-bold text-cyan-700 shadow-xl backdrop-blur-sm dark:bg-slate-900/90 dark:text-cyan-300">
+          Drop files to add them as assets
+        </div>
+      ) : null}
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-slate-200 px-3 dark:border-white/10">
         <div className="flex items-center gap-2">
           <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400 dark:text-slate-500">
@@ -227,6 +311,18 @@ export function FileExplorer({
           <Badge>{files.length}</Badge>
         </div>
         <div className="flex items-center gap-0.5">
+          {onUploadFiles ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 rounded-lg"
+              onClick={() => uploadInputRef.current?.click()}
+              aria-label="Upload assets"
+              title="Upload assets"
+            >
+              <UploadCloud className="h-4 w-4" />
+            </Button>
+          ) : null}
           <Button
             variant="ghost"
             size="icon"
@@ -385,6 +481,58 @@ export function FileExplorer({
           Export the project first if you want to keep a copy.
         </p>
       </Dialog>
+
+      <Dialog
+        open={Boolean(folderRenamePath)}
+        onOpenChange={(open) => {
+          if (!open) setFolderRenamePath(null)
+        }}
+        title="Rename folder"
+        description="All files inside the folder move to the new path."
+        footer={
+          <>
+            <Button variant="secondary" size="md" onClick={() => setFolderRenamePath(null)}>
+              Cancel
+            </Button>
+            <Button size="md" onClick={submitFolderRename}>
+              Rename folder
+            </Button>
+          </>
+        }
+      >
+        <label className="block text-xs font-bold text-slate-600 dark:text-slate-300">
+          Folder path
+          <input
+            autoFocus
+            value={folderRenameValue}
+            onChange={(event) => {
+              setFolderRenameValue(event.target.value)
+              setFolderRenameError('')
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') submitFolderRename()
+            }}
+            className="mt-2 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 font-mono text-sm text-slate-900 outline-none focus:border-cyan-400 dark:border-white/10 dark:bg-white/5 dark:text-white"
+          />
+        </label>
+        {folderRenameError ? (
+          <p className="mt-2 text-xs font-medium text-red-500">{folderRenameError}</p>
+        ) : null}
+      </Dialog>
+
+      {onUploadFiles ? (
+        <input
+          ref={uploadInputRef}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(event) => {
+            const selected = Array.from(event.target.files ?? [])
+            event.target.value = ''
+            if (selected.length) onUploadFiles(selected)
+          }}
+        />
+      ) : null}
     </div>
   )
 }

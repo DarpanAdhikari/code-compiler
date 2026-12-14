@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom'
 import * as DropdownMenu from '@radix-ui/react-dropdown-menu'
 import {
   Activity,
+  BookmarkPlus,
   BookOpen,
   ChevronDown,
   CircleHelp,
@@ -10,6 +11,7 @@ import {
   FileCode2,
   FolderUp,
   Github,
+  History,
   Info,
   Keyboard,
   LayoutTemplate,
@@ -19,6 +21,7 @@ import {
   Play,
   RotateCcw,
   Save,
+  Search,
   Sun,
   Terminal,
   Wand2,
@@ -38,6 +41,10 @@ interface TopBarProps {
   onOpenTemplates: () => void
   onOpenPaste: () => void
   onOpenHelp: (tab: HelpTab) => void
+  onOpenCommandPalette: () => void
+  onSaveTemplate: () => void
+  onOpenHistory: () => void
+  onImportGitHub: () => void
   onOpenConsole: () => void
   onOpenNetwork: () => void
   onImportZip: () => void
@@ -68,6 +75,10 @@ export function TopBar({
   onOpenTemplates,
   onOpenPaste,
   onOpenHelp,
+  onOpenCommandPalette,
+  onSaveTemplate,
+  onOpenHistory,
+  onImportGitHub,
   onOpenConsole,
   onOpenNetwork,
   onImportZip,
@@ -107,7 +118,7 @@ export function TopBar({
 
         <span className="hidden h-5 w-px bg-slate-200 dark:bg-white/10 sm:block" />
 
-        <div className="hidden min-w-0 items-center gap-2 sm:flex">
+        <div className="hidden min-w-0 items-center gap-2 lg:flex">
           <input
             value={projectName}
             onChange={(event) => onProjectNameChange(event.target.value)}
@@ -128,6 +139,16 @@ export function TopBar({
       </div>
 
       <div className="flex items-center gap-1">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="hidden sm:inline-flex"
+          onClick={onOpenCommandPalette}
+          aria-label="Open command palette"
+          title="Command palette (Ctrl/Cmd+K)"
+        >
+          <Search className="h-4 w-4" />
+        </Button>
         <nav className="hidden items-center gap-0.5 md:flex" aria-label="Workspace navigation">
           <DropdownMenu.Root>
             <DropdownMenu.Trigger asChild>
@@ -147,6 +168,10 @@ export function TopBar({
                   <Wand2 className="h-4 w-4 text-violet-500" />
                   Paste2Code
                 </DropdownMenu.Item>
+                <DropdownMenu.Item className={menuItem} onSelect={onSaveTemplate}>
+                  <BookmarkPlus className="h-4 w-4 text-emerald-500" />
+                  Save as template
+                </DropdownMenu.Item>
 
                 <DropdownMenu.Separator className={separator} />
                 <DropdownMenu.Label className={menuLabel}>Import</DropdownMenu.Label>
@@ -162,6 +187,10 @@ export function TopBar({
                   <FileCode2 className="h-4 w-4 text-amber-500" />
                   HTML component
                 </DropdownMenu.Item>
+                <DropdownMenu.Item className={menuItem} onSelect={onImportGitHub}>
+                  <Github className="h-4 w-4 text-slate-500" />
+                  GitHub repository
+                </DropdownMenu.Item>
 
                 <DropdownMenu.Separator className={separator} />
                 <DropdownMenu.Item className={menuItem} onSelect={onSave}>
@@ -170,6 +199,10 @@ export function TopBar({
                   <span className="ml-auto text-[10px] font-semibold text-slate-400 dark:text-slate-500">
                     Ctrl/Cmd+S
                   </span>
+                </DropdownMenu.Item>
+                <DropdownMenu.Item className={menuItem} onSelect={onOpenHistory}>
+                  <History className="h-4 w-4 text-cyan-500" />
+                  Version history
                 </DropdownMenu.Item>
                 <DropdownMenu.Item
                   className={cn(menuItem, 'text-red-600 dark:text-red-300')}
@@ -296,6 +329,10 @@ export function TopBar({
               className={cn(menuContent, 'max-h-[min(80vh,600px)] overflow-y-auto')}
             >
               <DropdownMenu.Label className={menuLabel}>Project</DropdownMenu.Label>
+              <DropdownMenu.Item className={menuItem} onSelect={onOpenCommandPalette}>
+                <Search className="h-4 w-4 text-cyan-500" />
+                Command palette
+              </DropdownMenu.Item>
               <DropdownMenu.Item className={menuItem} onSelect={onOpenTemplates}>
                 <LayoutTemplate className="h-4 w-4 text-cyan-500" />
                 Templates
@@ -303,6 +340,10 @@ export function TopBar({
               <DropdownMenu.Item className={menuItem} onSelect={onOpenPaste}>
                 <Wand2 className="h-4 w-4 text-violet-500" />
                 Paste2Code
+              </DropdownMenu.Item>
+              <DropdownMenu.Item className={menuItem} onSelect={onSaveTemplate}>
+                <BookmarkPlus className="h-4 w-4 text-emerald-500" />
+                Save as template
               </DropdownMenu.Item>
               <DropdownMenu.Item className={menuItem} onSelect={onImportZip}>
                 <FileArchive className="h-4 w-4 text-cyan-500" />
@@ -316,6 +357,10 @@ export function TopBar({
                 <FileCode2 className="h-4 w-4 text-amber-500" />
                 Import HTML
               </DropdownMenu.Item>
+              <DropdownMenu.Item className={menuItem} onSelect={onImportGitHub}>
+                <Github className="h-4 w-4 text-slate-500" />
+                Import GitHub repo
+              </DropdownMenu.Item>
               <DropdownMenu.Item className={menuItem} onSelect={onExportZip}>
                 <Download className="h-4 w-4 text-cyan-500" />
                 Export zip
@@ -327,6 +372,10 @@ export function TopBar({
               <DropdownMenu.Item className={menuItem} onSelect={onSave}>
                 <Save className="h-4 w-4 text-emerald-500" />
                 Save project
+              </DropdownMenu.Item>
+              <DropdownMenu.Item className={menuItem} onSelect={onOpenHistory}>
+                <History className="h-4 w-4 text-cyan-500" />
+                Version history
               </DropdownMenu.Item>
               <DropdownMenu.Item
                 className={cn(menuItem, 'text-red-600 dark:text-red-300')}

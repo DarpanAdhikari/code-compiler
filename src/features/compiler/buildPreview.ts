@@ -1,220 +1,21 @@
 import { escapeAttr, resolveProjectPath } from '../../lib/utils'
 import type { ProjectFile } from '../workspace/types'
+import runtimeSource from './preview-runtime.js?raw'
 
 interface PreviewOptions {
   includeRuntime?: boolean
 }
 
 const RUNTIME_SCRIPT = `<script data-drp-runtime="true">
-(function () {
-  var send = function (type, message) {
-    try {
-      parent.postMessage({ source: 'drp-preview', type: type, message: message }, '*');
-    } catch (error) {}
-  };
-  var sendNetwork = function (payload) {
-    try {
-      parent.postMessage({ source: 'drp-preview', type: 'network', network: payload }, '*');
-    } catch (error) {}
-  };
-  var stringify = function (value) {
-    try {
-      if (typeof value === 'object' && value !== null) return JSON.stringify(value, null, 2);
-      if (typeof value === 'undefined') return 'undefined';
-      return String(value);
-    } catch (error) {
-      return String(value);
-    }
-  };
-  ['log', 'info', 'warn', 'error'].forEach(function (level) {
-    var original = console[level];
-    console[level] = function () {
-      var args = Array.prototype.slice.call(arguments).map(stringify);
-      send(level, args.join(' '));
-      if (original) original.apply(console, arguments);
-    };
-  });
-  var originalClear = console.clear;
-  console.clear = function () {
-    send('clear', '');
-    if (originalClear) originalClear.apply(console, arguments);
-  };
-  window.addEventListener('error', function (event) {
-    send('error', event.message + (event.lineno ? ' at line ' + event.lineno + ':' + event.colno : ''));
-  });
-  window.addEventListener('unhandledrejection', function (event) {
-    send('error', 'Unhandled promise rejection: ' + stringify(event.reason));
-  });
-
-  var networkId = 0;
-  var nextNetworkId = function () {
-    networkId += 1;
-    return 'net-' + networkId + '-' + Date.now().toString(36);
-  };
-  var now = function () {
-    return typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now();
-  };
-  var requestUrl = function (input) {
-    if (typeof input === 'string') return input;
-    if (input && input.url) return input.url;
-    try { return String(input); } catch (error) { return ''; }
-  };
-  var requestMethod = function (input, init) {
-    if (init && init.method) return String(init.method).toUpperCase();
-    if (input && input.method) return String(input.method).toUpperCase();
-    return 'GET';
-  };
-  var responseSize = function (headers) {
-    try {
-      var value = headers && headers.get ? headers.get('content-length') : null;
-      var size = value ? Number(value) : NaN;
-      return isFinite(size) ? size : null;
-    } catch (error) {
-      return null;
-    }
-  };
-  var responsePreview = function (response) {
-    try {
-      var type = response.headers && response.headers.get ? (response.headers.get('content-type') || '') : '';
-      if (type && !/(text|json|xml|javascript|html)/i.test(type)) return Promise.resolve(null);
-      if (!response.body || typeof response.body.getReader !== 'function') return Promise.resolve(null);
-      var reader = response.clone().body.getReader();
-      var decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder() : null;
-      if (!decoder) return Promise.resolve(null);
-      var text = '';
-      var pump = function () {
-        return reader.read().then(function (result) {
-          if (result.done) return text;
-          text += decoder.decode(result.value, { stream: true });
-          if (text.length >= 4096) {
-            try { reader.cancel(); } catch (error) {}
-            return text.slice(0, 4096);
-          }
-          return pump();
-        });
-      };
-      return pump().catch(function () { return null; });
-    } catch (error) {
-      return Promise.resolve(null);
-    }
-  };
-
-  var nativeFetch = window.fetch;
-  if (nativeFetch) {
-    window.fetch = function (input, init) {
-      var id = nextNetworkId();
-      var method = requestMethod(input, init);
-      var url = requestUrl(input);
-      var startedAt = Date.now();
-      var started = now();
-      sendNetwork({ action: 'start', id: id, kind: 'fetch', method: method, url: url, startedAt: startedAt });
-      var request;
-      try {
-        request = nativeFetch.apply(this, arguments);
-      } catch (error) {
-        sendNetwork({ action: 'end', id: id, duration: Math.round(now() - started), error: stringify(error && error.message ? error.message : error) });
-        throw error;
-      }
-      return request.then(function (response) {
-        var duration = Math.round(now() - started);
-        var contentType = '';
-        try { contentType = response.headers.get('content-type') || ''; } catch (error) {}
-        sendNetwork({
-          action: 'end',
-          id: id,
-          status: response.status,
-          statusText: response.statusText,
-          duration: duration,
-          size: responseSize(response.headers),
-          contentType: contentType
-        });
-        responsePreview(response).then(function (preview) {
-          if (preview) {
-            sendNetwork({ action: 'body', id: id, bodyPreview: preview });
-          }
-        });
-        return response;
-      }, function (error) {
-        sendNetwork({
-          action: 'end',
-          id: id,
-          duration: Math.round(now() - started),
-          error: stringify(error && error.message ? error.message : error)
-        });
-        throw error;
-      });
-    };
-  }
-
-  var NativeXHR = window.XMLHttpRequest;
-  if (NativeXHR) {
-    var nativeOpen = NativeXHR.prototype.open;
-    var nativeSend = NativeXHR.prototype.send;
-    NativeXHR.prototype.open = function (method, url) {
-      this.__drpNetwork = {
-        id: nextNetworkId(),
-        method: String(method || 'GET').toUpperCase(),
-        url: String(url || ''),
-        startedAt: Date.now()
-      };
-      return nativeOpen.apply(this, arguments);
-    };
-    NativeXHR.prototype.send = function () {
-      var xhr = this;
-      var meta = xhr.__drpNetwork;
-      var started = now();
-      if (meta) {
-        sendNetwork({ action: 'start', id: meta.id, kind: 'xhr', method: meta.method, url: meta.url, startedAt: meta.startedAt });
-        xhr.addEventListener('loadend', function () {
-          var status = xhr.status;
-          var preview = null;
-          var contentType = '';
-          try { contentType = xhr.getResponseHeader('content-type') || ''; } catch (error) {}
-          try {
-            if (!xhr.responseType || xhr.responseType === 'text') {
-              preview = xhr.responseText ? xhr.responseText.slice(0, 4096) : null;
-            } else if (xhr.responseType === 'json' && xhr.response) {
-              preview = JSON.stringify(xhr.response, null, 2).slice(0, 4096);
-            }
-          } catch (error) {}
-          sendNetwork({
-            action: 'end',
-            id: meta.id,
-            status: status,
-            statusText: xhr.statusText,
-            duration: Math.round(now() - started),
-            size: (function () {
-              try {
-                var length = xhr.getResponseHeader('content-length');
-                var size = length ? Number(length) : NaN;
-                return isFinite(size) ? size : null;
-              } catch (error) {
-                return null;
-              }
-            })(),
-            contentType: contentType,
-            bodyPreview: preview || undefined,
-            error: status === 0 ? 'Request failed, was blocked by CORS, or was aborted.' : undefined
-          });
-        });
-      }
-      try {
-        return nativeSend.apply(this, arguments);
-      } catch (error) {
-        if (meta) {
-          sendNetwork({ action: 'end', id: meta.id, duration: Math.round(now() - started), error: stringify(error && error.message ? error.message : error) });
-        }
-        throw error;
-      }
-    };
-  }
-
-  send('system', 'Preview connected. Console and network activity appear below.');
-})();
+${escapeScript(runtimeSource)}
 </script>`
 
 function escapeScript(code: string) {
   return code.replace(/<\/script/gi, '<\\/script')
+}
+
+function withSourceUrl(code: string, path: string) {
+  return `${code}\n//# sourceURL=drp/${encodeURIComponent(path)}`
 }
 
 function toDataUrl(file: ProjectFile) {
@@ -289,7 +90,9 @@ export function buildPreviewHtml(files: ProjectFile[], options: PreviewOptions =
       const attributes = `${before}${after}`
         .replace(/\s*src=["'][^"']*["']/gi, '')
         .replace(/\s*type=["']module["']/gi, '')
-      return `<script${attributes} data-drp-file="${escapeAttr(path)}">${escapeScript(file.content)}</script>`
+      return `<script${attributes} data-drp-file="${escapeAttr(path)}">${escapeScript(
+        withSourceUrl(file.content, path),
+      )}</script>`
     },
   )
 
@@ -316,7 +119,9 @@ export function buildPreviewHtml(files: ProjectFile[], options: PreviewOptions =
     .filter((file) => file.language === 'js' && !referenced.has(file.path))
     .map(
       (file) =>
-        `<script data-drp-file="${escapeAttr(file.path)}">${escapeScript(file.content)}</script>`,
+        `<script data-drp-file="${escapeAttr(file.path)}">${escapeScript(
+          withSourceUrl(file.content, file.path),
+        )}</script>`,
     )
     .join('\n')
 

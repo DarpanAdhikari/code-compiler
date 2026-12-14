@@ -25,6 +25,8 @@ const TABS: { key: HelpTab; label: string; icon: typeof BookOpen }[] = [
 const SHORTCUTS: [string, string][] = [
   ['Run project', 'Ctrl/Cmd + Enter'],
   ['Save project locally', 'Ctrl/Cmd + S'],
+  ['Open command palette', 'Ctrl/Cmd + K'],
+  ['Format current file', 'Shift + Alt + F'],
   ['Search in current file', 'Ctrl/Cmd + F'],
   ['Find next / previous match', 'Enter / Shift + Enter'],
   ['Undo', 'Ctrl/Cmd + Z'],
@@ -71,7 +73,8 @@ function GuideContent() {
         <p>
           The preview is intentionally rebuilt on Run rather than every
           keystroke so console output, network activity and preview state are
-          not lost while typing.
+          not lost while typing. Enable the Auto-run toggle in the preview
+          toolbar to rebuild it automatically after a short debounce.
         </p>
       </Section>
 
@@ -85,6 +88,12 @@ function GuideContent() {
           Referenced CSS and JavaScript files are inlined into the preview
           automatically. Images and SVG files imported with the project are
           stored as data URLs so they stay portable.
+        </p>
+        <p>
+          Drag files onto the explorer or use the upload button to add images,
+          fonts, audio, video and other assets. Folders can be renamed from
+          their actions menu, and image, audio, video, PDF and font assets can
+          be previewed directly in the editor.
         </p>
       </Section>
 
@@ -101,6 +110,13 @@ function GuideContent() {
           and the first 4 KB of a text response. APIs must allow cross-origin
           requests; never put secrets in preview code.
         </p>
+        <p>
+          Use the console input at the bottom to evaluate expressions in the
+          preview. Object logs expand, errors link back to the source line, and
+          the pin button keeps console and network history across preview
+          reloads. Network details include headers, replay, mock responses and
+          copy as fetch or curl.
+        </p>
       </Section>
 
       <Section title="Templates, Paste2Code and files">
@@ -115,18 +131,30 @@ function GuideContent() {
           script. Review the generated files, especially if the component
           depends on external libraries.
         </p>
+        <p>
+          Save the current project as a custom template from the Project menu;
+          custom templates appear in the template picker and can be deleted
+          there.
+        </p>
       </Section>
 
       <Section title="Import, export and autosave">
         <p>
           Import a zip, a folder or a single HTML file from the Project menu.
-          Export a zip with all project files, or a single standalone HTML file
-          with CSS, JavaScript and assets inlined.
+          You can also import a public GitHub repository URL (including a
+          branch or subfolder) directly in the browser. Export a zip with all
+          project files, or a single standalone HTML file with CSS, JavaScript
+          and assets inlined.
         </p>
         <p>
           The current project is saved to local storage in this browser only.
           Nothing is uploaded to a server, and clearing site data removes the
           saved project — export important work.
+        </p>
+        <p>
+          Snapshots of the project are created when you Run or Save. Open
+          Version history from the Project menu to compare a snapshot with the
+          current files and restore it.
         </p>
       </Section>
 
@@ -246,12 +274,17 @@ function AboutContent() {
         <ul className="grid gap-1.5 sm:grid-cols-2">
           {[
             'CodeMirror editor with HTML, CSS, JS, JSON and SVG support',
+            'Emmet abbreviations, syntax linting and snippets',
             'Multi-file project explorer',
             'Sandboxed preview with device presets',
             'Console and network inspector',
+            'Console expression evaluation and source jump',
+            'Network replay, mocks and copy as fetch/curl',
             'Paste2Code HTML component conversion',
-            'Starter templates',
-            'Zip, folder and HTML import',
+            'Starter and custom templates',
+            'Zip, folder, HTML and GitHub import',
+            'Local version history with diffs',
+            'Asset upload, drag-and-drop and media previews',
             'Zip and standalone HTML export',
             'Local autosave — no account required',
           ].map((feature) => (

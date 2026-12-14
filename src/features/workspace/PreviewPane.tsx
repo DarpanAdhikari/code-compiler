@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type RefObject } from 'react'
 import {
   ExternalLink,
   Maximize2,
@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Smartphone,
   Tablet,
+  Zap,
 } from 'lucide-react'
 import { Button } from '../../components/ui/Button'
 import { cn } from '../../lib/utils'
@@ -29,9 +30,19 @@ interface PreviewPaneProps {
   html: string
   previewKey: number
   onRefresh: () => void
+  autoRun: boolean
+  onToggleAutoRun: () => void
+  iframeRef?: RefObject<HTMLIFrameElement>
 }
 
-export function PreviewPane({ html, previewKey, onRefresh }: PreviewPaneProps) {
+export function PreviewPane({
+  html,
+  previewKey,
+  onRefresh,
+  autoRun,
+  onToggleAutoRun,
+  iframeRef,
+}: PreviewPaneProps) {
   const [device, setDevice] = useState<DeviceKey>('responsive')
   const [rotated, setRotated] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
@@ -155,12 +166,39 @@ export function PreviewPane({ html, previewKey, onRefresh }: PreviewPaneProps) {
           >
             <RefreshCw className="h-4 w-4" />
           </Button>
+          <Button
+            variant="ghost"
+            size="sm"
+            className={cn(
+              'h-7 gap-1.5 rounded-lg px-2 text-[10px] font-bold',
+              autoRun && 'bg-cyan-400/10 text-cyan-600 dark:text-cyan-300',
+            )}
+            onClick={onToggleAutoRun}
+            aria-pressed={autoRun}
+            aria-label={autoRun ? 'Disable auto-run preview' : 'Enable auto-run preview'}
+            title="Rebuild the preview automatically after edits"
+          >
+            <Zap className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Auto-run</span>
+          </Button>
         </div>
 
         <div className="flex items-center gap-1">
-          <span className="hidden items-center gap-1.5 rounded-full bg-emerald-400/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300 sm:flex">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-            Live
+          <span
+            className={cn(
+              'hidden items-center gap-1.5 rounded-full px-2 py-0.5 text-[10px] font-bold sm:flex',
+              autoRun
+                ? 'bg-emerald-400/10 text-emerald-600 dark:text-emerald-300'
+                : 'bg-slate-200/70 text-slate-500 dark:bg-white/5 dark:text-slate-400',
+            )}
+          >
+            <span
+              className={cn(
+                'h-1.5 w-1.5 rounded-full',
+                autoRun ? 'bg-emerald-400' : 'bg-slate-400',
+              )}
+            />
+            {autoRun ? 'Live' : 'Manual'}
           </span>
           <Button
             variant="ghost"
@@ -214,6 +252,7 @@ export function PreviewPane({ html, previewKey, onRefresh }: PreviewPaneProps) {
           >
             <iframe
               key={`${previewKey}-${device}-${rotated}`}
+              ref={iframeRef}
               title="Project preview"
               srcDoc={html}
               sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads"
@@ -231,6 +270,7 @@ export function PreviewPane({ html, previewKey, onRefresh }: PreviewPaneProps) {
           <div className="h-full w-full overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-white/10">
             <iframe
               key={previewKey}
+              ref={iframeRef}
               title="Project preview"
               srcDoc={html}
               sandbox="allow-scripts allow-forms allow-modals allow-popups allow-downloads"

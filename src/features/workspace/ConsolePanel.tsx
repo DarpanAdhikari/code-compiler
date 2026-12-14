@@ -4,7 +4,10 @@ import {
   AlertTriangle,
   ChevronDown,
   Copy,
+  ExternalLink,
   Info,
+  Pin,
+  PinOff,
   Search,
   Terminal,
   Trash2,
@@ -15,7 +18,7 @@ import { toast } from '../../components/ui/Toast'
 import { copyText, formatTime } from '../../lib/utils'
 import { cn } from '../../lib/utils'
 import { NetworkPanel, copyNetworkEntries } from './NetworkPanel'
-import type { ConsoleEntry, ConsoleLevel, NetworkEntry } from './types'
+import type { ConsoleArg, ConsoleEntry, ConsoleLevel, NetworkEntry } from './types'
 
 export type InspectorTab = 'console' | 'network'
 
@@ -27,6 +30,27 @@ interface ConsolePanelProps {
   onClear: () => void
   onClearNetwork: () => void
   onClose: () => void
+  onOpenSource?: (file: string, line?: number, column?: number) => void
+  onEvaluate?: (expression: string) => void
+  preserveLog: boolean
+  onTogglePreserveLog: () => void
+  onReplay?: (entry: NetworkEntry) => void
+  onMock?: (entry: NetworkEntry) => void
+}
+
+function argToPlain(arg: ConsoleArg): unknown {
+  if (arg.type === 'object' && arg.value && !Array.isArray(arg.value)) {
+    return Object.fromEntries(
+      Object.entries(arg.value).map(([key, value]) => [key, argToPlain(value)]),
+    )
+  }
+  if (arg.type === 'array' && Array.isArray(arg.value)) {
+    return arg.value.map((value) => argToPlain(value))
+  }
+  if (arg.type === 'error') {
+    return arg.value ? argToPlain(arg.value) : arg.preview
+  }
+  return arg.value ?? arg.preview
 }
 
 const levelStyles: Record<ConsoleLevel, string> = {
@@ -70,9 +94,16 @@ export function ConsolePanel({
   onClear,
   onClearNetwork,
   onClose,
+  onOpenSource,
+  onEvaluate,
+  preserveLog,
+  onTogglePreserveLog,
+  onReplay,
+  onMock,
 }: ConsolePanelProps) {
   const [filter, setFilter] = useState<'all' | ConsoleLevel>('all')
   const [search, setSearch] = useState('')
+  const [expression, setExpression] = useState('')
   const scrollRef = useRef<HTMLDivElement>(null)
 
   const errorCount = entries.filter((entry) => entry.level === 'error').length
@@ -178,6 +209,24 @@ export function ConsolePanel({
           <Button
             variant="ghost"
             size="icon"
+            className={cn(
+              'h-6 w-6 rounded-md text-slate-400 hover:bg-white/10 hover:text-white',
+              preserveLog && 'bg-cyan-400/10 text-cyan-300',
+            )}
+            onClick={onTogglePreserveLog}
+            aria-label={preserveLog ? 'Stop preserving log' : 'Preserve log'}
+            aria-pressed={preserveLog}
+            title={
+              preserveLog
+                ? 'Preserve log is on — logs stay across preview reloads'
+                : 'Preserve log across preview reloads'
+            }
+          >
+            {preserveLog ? <Pin className="h-3.5 w-3.5" /> : <PinOff className="h-3.5 w-3.5" />}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
             className="h-6 w-6 rounded-md text-slate-400 hover:bg-white/10 hover:text-white"
             onClick={handleCopy}
             disabled={!hasFiltered}
@@ -262,14 +311,55 @@ export function ConsolePanel({
                   <span className="w-14 shrink-0 text-[9px] text-slate-600">
                     {formatTime(entry.timestamp)}
                   </span>
-                  <span
-                    className={cn(
-                      'min-w-0 whitespace-pre-wrap break-words',
-                      levelStyles[entry.level],
-                    )}
-                  >
-                    {entry.message}
-                  </span>
+                  <div className="min-w-0">
+                    <span
+                      className={cn(
+                        'whitespace-pre-wrap break-words',
+                        levelStyles[entry.level],
+                      )}
+                    >
+                      {entry.message}
+                    </span>
+                    {entry.args
+                      ?.filter((arg) =>
+                        ['object', 'array', 'error', 'dom'].includes(arg.type),
+                      )
+                      .map((arg, index) => {
+                        const plain = argToPlain(arg)
+                        return (
+                          <details
+                            key={`${entry.id}-arg-${index}`}
+                            className="mt-1 rounded border border-white/10 bg-white/[0.03] px-1.5 py-1"
+                          >
+                            <summary className="cursor-pointer text-[9px] font-bold uppercase tracking-[0.08em] text-slate-500 outline-none">
+                              Expand {arg.type}
+                            </summary>
+                            <pre className="scrollbar-thin mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-words text-[10px] leading-relaxed text-slate-300">
+                              {typeof plain === 'string'
+                                ? plain
+                                : JSON.stringify(plain, null, 2)}
+                            </pre>
+                          </details>
+                        )
+                      })}
+                    {entry.source?.file && onOpenSource ? (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onOpenSource(
+                            entry.source?.file ?? '',
+                            entry.source?.line,
+                            entry.source?.column,
+                          )
+                        }
+                        className="mt-1 inline-flex items-center gap-1 rounded px-1 py-0.5 text-[9px] font-bold text-cyan-400 transition hover:bg-white/5"
+                      >
+                        <ExternalLink className="h-2.5 w-2.5" />
+                        {entry.source.file}
+                        {entry.source.line ? `:${entry.source.line}` : ''}
+                      </button>
+                    ) : null}
+                  </div>
                 </div>
               ))
             ) : (
@@ -283,9 +373,29 @@ export function ConsolePanel({
               </div>
             )}
           </div>
+
+          <form
+            className="flex shrink-0 items-center gap-2 border-t border-white/10 px-2 py-1.5"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (!expression.trim() || !onEvaluate) return
+              onEvaluate(expression)
+              setExpression('')
+            }}
+          >
+            <span className="font-mono text-[11px] text-cyan-400">›</span>
+            <input
+              value={expression}
+              onChange={(event) => setExpression(event.target.value)}
+              placeholder="Evaluate an expression in the preview"
+              aria-label="Evaluate an expression in the preview"
+              spellCheck={false}
+              className="min-w-0 flex-1 bg-transparent font-mono text-[11px] text-slate-200 outline-none placeholder:text-slate-600"
+            />
+          </form>
         </>
       ) : (
-        <NetworkPanel entries={networkEntries} />
+        <NetworkPanel entries={networkEntries} onReplay={onReplay} onMock={onMock} />
       )}
     </div>
   )

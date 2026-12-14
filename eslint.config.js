@@ -26,6 +26,8 @@ export default tseslint.config(
           allowExportNames: [
             'buttonClasses',
             'copyNetworkEntries',
+            'buildFetchSnippet',
+            'buildCurlSnippet',
             'toast',
             'useToastStore',
             'applyTheme',

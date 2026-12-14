@@ -9,7 +9,7 @@ import {
   languageFromPath,
   templateToProject,
 } from './files'
-import type { Project, ProjectFile } from './types'
+import type { Project, ProjectFile, ProjectTemplate } from './types'
 
 interface WorkspaceState {
   project: Project
@@ -17,9 +17,12 @@ interface WorkspaceState {
   setActiveFile: (id: string) => void
   updateFile: (id: string, content: string) => void
   addFile: (path: string, content?: string) => ProjectFile | null
+  addFiles: (files: { path: string; content?: string }[]) => ProjectFile[]
   renameFile: (id: string, path: string) => boolean
+  renameFolder: (path: string, newPath: string) => boolean
   deleteFile: (id: string) => void
   loadTemplate: (id: string) => boolean
+  loadProjectTemplate: (template: ProjectTemplate) => void
   importFiles: (
     files: { path: string; content: string }[],
     name?: string,
@@ -86,6 +89,31 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         return file
       },
 
+      addFiles: (items) => {
+        const existing = [...get().project.files]
+        const created: ProjectFile[] = []
+
+        for (const item of items) {
+          const normalized = normalizePath(item.path)
+          if (!normalized) continue
+          const uniquePath = ensureUniquePath(existing, normalized)
+          const file = createFile(uniquePath, item.content)
+          existing.push(file)
+          created.push(file)
+        }
+
+        if (!created.length) return created
+
+        set((state) => ({
+          project: {
+            ...state.project,
+            files: [...state.project.files, ...created],
+            activeFileId: created[created.length - 1]?.id ?? state.project.activeFileId,
+          },
+        }))
+        return created
+      },
+
       renameFile: (id, path) => {
         const normalized = normalizePath(path)
         if (!normalized) return false
@@ -115,6 +143,51 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         return true
       },
 
+      renameFolder: (path, newPath) => {
+        const from = normalizePath(path)
+        const to = normalizePath(newPath)
+        if (!from || !to) return false
+        if (from === to) return true
+        if (to.startsWith(`${from}/`)) return false
+
+        const state = get()
+        const affected = state.project.files.filter(
+          (file) => file.path === from || file.path.startsWith(`${from}/`),
+        )
+        if (!affected.length) return false
+
+        const affectedIds = new Set(affected.map((file) => file.id))
+        const untouchedPaths = new Set(
+          state.project.files
+            .filter((file) => !affectedIds.has(file.id))
+            .map((file) => file.path),
+        )
+        const movedPaths = new Set<string>()
+
+        for (const file of affected) {
+          const nextPath = `${to}${file.path.slice(from.length)}`
+          if (!nextPath || untouchedPaths.has(nextPath) || movedPaths.has(nextPath)) {
+            return false
+          }
+          movedPaths.add(nextPath)
+        }
+
+        set((current) => ({
+          project: {
+            ...current.project,
+            files: current.project.files.map((file) =>
+              affectedIds.has(file.id)
+                ? {
+                    ...file,
+                    path: `${to}${file.path.slice(from.length)}`,
+                  }
+                : file,
+            ),
+          },
+        }))
+        return true
+      },
+
       deleteFile: (id) => {
         set((state) => {
           const files = state.project.files.filter((file) => file.id !== id)
@@ -131,6 +204,10 @@ export const useWorkspaceStore = create<WorkspaceState>()(
         if (!template) return false
         set({ project: templateToProject(template) })
         return true
+      },
+
+      loadProjectTemplate: (template) => {
+        set({ project: templateToProject(template) })
       },
 
       importFiles: (files, name) => {

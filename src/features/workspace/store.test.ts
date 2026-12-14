@@ -59,4 +59,51 @@ describe('workspace store', () => {
     expect(project.files).toHaveLength(2)
     expect(active?.path).toBe('index.html')
   })
+
+  it('adds multiple files with unique paths', () => {
+    const created = useWorkspaceStore.getState().addFiles([
+      { path: 'assets/logo.svg', content: '<svg></svg>' },
+      { path: 'assets/logo.svg', content: '<svg></svg>' },
+    ])
+    const project = useWorkspaceStore.getState().project
+
+    expect(created).toHaveLength(2)
+    expect(created.map((file) => file.path)).toEqual([
+      'assets/logo.svg',
+      'assets/logo-2.svg',
+    ])
+    expect(project.activeFileId).toBe(created[1]?.id)
+  })
+
+  it('renames a folder and all files inside it', () => {
+    useWorkspaceStore.getState().importFiles(
+      [
+        { path: 'assets/css/site.css', content: 'body {}' },
+        { path: 'assets/logo.svg', content: '<svg></svg>' },
+        { path: 'index.html', content: '<main />' },
+      ],
+      'Folder test',
+    )
+
+    const renamed = useWorkspaceStore.getState().renameFolder('assets', 'static')
+    const paths = useWorkspaceStore.getState().project.files.map((file) => file.path)
+
+    expect(renamed).toBe(true)
+    expect(paths).toContain('static/css/site.css')
+    expect(paths).toContain('static/logo.svg')
+    expect(paths).toContain('index.html')
+  })
+
+  it('rejects a folder rename that collides with an existing file', () => {
+    useWorkspaceStore.getState().importFiles(
+      [
+        { path: 'a/one.html', content: '<p>1</p>' },
+        { path: 'b/one.html', content: '<p>2</p>' },
+      ],
+      'Collision test',
+    )
+
+    const renamed = useWorkspaceStore.getState().renameFolder('a', 'b')
+    expect(renamed).toBe(false)
+  })
 })

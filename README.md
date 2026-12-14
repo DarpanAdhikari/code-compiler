@@ -6,7 +6,7 @@ A fast, free online HTML, CSS and JavaScript compiler with a real IDE-style work
 - Repository: [github.com/DarpanAdhikari/code-compiler](https://github.com/DarpanAdhikari/code-compiler)
 - Built by [Darpan Adhikari](https://darpanadhikari.com.np)
 
-![Drp Compiler preview](./public/og-image.png)
+![Drp Compiler preview](./public/code-compiler.png)
 
 ## Features
 
@@ -23,6 +23,15 @@ A fast, free online HTML, CSS and JavaScript compiler with a real IDE-style work
 - Light and dark themes, keyboard shortcuts and mobile layout
 - PaaS-style top bar with Project, View, Help and Export menus
 - In-workspace guide, FAQ, shortcuts and about dialog — no separate marketing pages
+- Auto-run preview toggle with preserved console and network history
+- Command palette (`Ctrl/Cmd + K`) for files, panels and project actions
+- Emmet abbreviations, inline syntax linting, snippets and `Shift + Alt + F` formatting
+- Expandable console objects, preview expression evaluation and jump-to-source error links
+- Network request/response headers, replay, mock responses and copy as fetch/curl
+- Asset upload with drag-and-drop, folder rename and image/audio/video/font previews
+- Local version history with snapshot diffs and restore
+- Custom templates saved in the browser
+- Public GitHub repository import (branch and subfolder URLs supported)
 - Prerendered workspace shell, JSON-LD, sitemap, robots.txt and Open Graph metadata
 
 ## Tech stack
@@ -31,6 +40,7 @@ A fast, free online HTML, CSS and JavaScript compiler with a real IDE-style work
 - Tailwind CSS v4 and Radix UI primitives
 - Zustand for persisted workspace state
 - CodeMirror 6 for editing
+- Emmet, CodeMirror lint and autocomplete for editor assistance
 - Prettier standalone for formatting
 - JSZip for import and export
 - Vitest and Testing Library
@@ -68,7 +78,7 @@ src/
     compiler/       Preview builder, Paste2Code and formatting
     export/         Zip and standalone HTML import/export
     workspace/      Top bar, editor, preview, console, network, file explorer,
-                    help dialog and store
+                    command palette, help/history/mock/GitHub dialogs and store
   hooks/            Theme and media-query hooks
   lib/              Utilities, head tags and sitemap helpers
   pages/            Workspace route

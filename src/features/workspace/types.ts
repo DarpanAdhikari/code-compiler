@@ -23,11 +23,57 @@ export interface Project {
 
 export type ConsoleLevel = 'log' | 'info' | 'warn' | 'error' | 'system'
 
+export type ConsoleArg =
+  | {
+      type: 'string' | 'number' | 'boolean' | 'bigint' | 'symbol' | 'function'
+      preview: string
+      value?: string
+    }
+  | {
+      type: 'object'
+      preview: string
+      value?: Record<string, ConsoleArg>
+      keys?: number
+      truncated?: boolean
+    }
+  | {
+      type: 'array'
+      preview: string
+      value?: ConsoleArg[]
+      length?: number
+      truncated?: boolean
+    }
+  | {
+      type: 'error'
+      preview: string
+      value?: ConsoleArg
+      stack?: string
+    }
+  | {
+      type: 'null' | 'undefined' | 'date' | 'regexp' | 'dom' | 'circular' | 'map' | 'set' | 'unknown'
+      preview: string
+      value?: string
+      length?: number
+      truncated?: boolean
+    }
+
+export interface ConsoleSource {
+  file?: string
+  line?: number
+  column?: number
+}
+
 export interface ConsoleEntry {
   id: string
   level: ConsoleLevel
   message: string
   timestamp: number
+  args?: ConsoleArg[]
+  source?: ConsoleSource
+}
+
+export interface NetworkHeaders {
+  [name: string]: string
 }
 
 export type NetworkKind = 'fetch' | 'xhr'
@@ -48,6 +94,10 @@ export interface NetworkEntry {
   error?: string
   contentType?: string
   bodyPreview?: string
+  requestHeaders?: NetworkHeaders
+  responseHeaders?: NetworkHeaders
+  requestBody?: string
+  mocked?: boolean
 }
 
 export interface NetworkEvent {
@@ -64,6 +114,21 @@ export interface NetworkEvent {
   error?: string
   contentType?: string
   bodyPreview?: string
+  requestHeaders?: NetworkHeaders
+  responseHeaders?: NetworkHeaders
+  requestBody?: string
+  mocked?: boolean
+}
+
+export interface MockRule {
+  id: string
+  method: string
+  url: string
+  status: number
+  contentType: string
+  body: string
+  delayMs: number
+  enabled: boolean
 }
 
 export interface TemplateFile {

@@ -4,8 +4,8 @@ import type { FileLanguage } from '../workspace/types'
 import { mimeFromPath, normalizePath } from '../../lib/utils'
 import { pasteToCode } from '../compiler/pasteToCode'
 
-const MAX_FILE_SIZE = 2 * 1024 * 1024
-const MAX_TOTAL_SIZE = 12 * 1024 * 1024
+export const MAX_FILE_SIZE = 2 * 1024 * 1024
+export const MAX_TOTAL_SIZE = 12 * 1024 * 1024
 
 export interface ImportedFile {
   path: string
@@ -18,7 +18,7 @@ export interface ImportResult {
   warnings: string[]
 }
 
-const TEXT_EXTENSIONS =
+export const TEXT_EXTENSIONS =
   /\.(html?|css|js|mjs|cjs|json|svg|txt|md|xml|csv|ts|tsx|jsx|yml|yaml)$/i
 
 function uint8ToBase64(bytes: Uint8Array) {
@@ -28,6 +28,10 @@ function uint8ToBase64(bytes: Uint8Array) {
     binary += String.fromCharCode(...bytes.subarray(index, index + chunk))
   }
   return btoa(binary)
+}
+
+export function bytesToDataUrl(bytes: Uint8Array, mime: string) {
+  return `data:${mime};base64,${uint8ToBase64(bytes)}`
 }
 
 function stripCommonRoot(paths: string[]) {
@@ -61,10 +65,7 @@ async function fileToImportedFile(
   if (language === 'image' || language === 'binary') {
     const bytes = await readBytes()
     const mime = mimeFromPath(path)
-    return {
-      path,
-      content: `data:${mime};base64,${uint8ToBase64(bytes)}`,
-    }
+    return { path, content: bytesToDataUrl(bytes, mime) }
   }
   return null
 }

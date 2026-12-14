@@ -48,4 +48,19 @@ describe('buildPreviewHtml', () => {
     const html = buildPreviewHtml([createFile('style.css', 'body{}')])
     expect(html).toContain('No HTML file yet')
   })
+
+  it('adds source URLs to inlined scripts and inlines binary font data URLs', () => {
+    const html = buildPreviewHtml([
+      createFile(
+        'index.html',
+        '<!DOCTYPE html><html><head><link rel="stylesheet" href="style.css" /></head><body><script src="script.js"></script></body></html>',
+      ),
+      createFile('style.css', '@font-face { font-family: Demo; src: url("font.woff2"); }'),
+      createFile('font.woff2', 'data:font/woff2;base64,AAAA'),
+      createFile('script.js', "console.log('ready')"),
+    ])
+
+    expect(html).toContain('data:font/woff2;base64,AAAA')
+    expect(html).toContain('//# sourceURL=drp/script.js')
+  })
 })

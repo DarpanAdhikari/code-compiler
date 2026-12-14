@@ -5,11 +5,13 @@ import {
   ChevronDown,
   Copy,
   ExternalLink,
+  RotateCcw,
   Search,
+  Wand2,
 } from 'lucide-react'
 import { toast } from '../../components/ui/Toast'
 import { cn, copyText, formatBytes, formatTime } from '../../lib/utils'
-import type { NetworkEntry, NetworkKind } from './types'
+import type { NetworkEntry, NetworkHeaders, NetworkKind } from './types'
 
 type NetworkFilter = 'all' | NetworkKind | 'failed'
 
@@ -56,6 +58,31 @@ function sizeLabel(entry: NetworkEntry) {
   return formatBytes(entry.size)
 }
 
+function shellQuote(value: string) {
+  return `'${value.replace(/'/g, "'\\''")}'`
+}
+
+export function buildFetchSnippet(entry: NetworkEntry) {
+  const init: Record<string, unknown> = { method: entry.method }
+  if (entry.requestHeaders && Object.keys(entry.requestHeaders).length) {
+    init.headers = entry.requestHeaders
+  }
+  if (entry.requestBody) init.body = entry.requestBody
+  return `fetch(${JSON.stringify(entry.url)}, ${JSON.stringify(init, null, 2)})`
+}
+
+export function buildCurlSnippet(entry: NetworkEntry) {
+  const parts = ['curl', '-X', entry.method]
+  for (const [name, value] of Object.entries(entry.requestHeaders ?? {})) {
+    parts.push('-H', shellQuote(`${name}: ${value}`))
+  }
+  if (entry.requestBody) {
+    parts.push('--data', shellQuote(entry.requestBody))
+  }
+  parts.push(shellQuote(entry.url))
+  return parts.join(' ')
+}
+
 export function copyNetworkEntries(entries: NetworkEntry[]) {
   void copyText(
     entries
@@ -70,9 +97,11 @@ export function copyNetworkEntries(entries: NetworkEntry[]) {
 
 interface NetworkPanelProps {
   entries: NetworkEntry[]
+  onReplay?: (entry: NetworkEntry) => void
+  onMock?: (entry: NetworkEntry) => void
 }
 
-export function NetworkPanel({ entries }: NetworkPanelProps) {
+export function NetworkPanel({ entries, onReplay, onMock }: NetworkPanelProps) {
   const [filter, setFilter] = useState<NetworkFilter>('all')
   const [search, setSearch] = useState('')
   const [expandedId, setExpandedId] = useState<string | null>(null)
@@ -164,6 +193,11 @@ export function NetworkPanel({ entries }: NetworkPanelProps) {
                   >
                     {entry.url || '(empty URL)'}
                   </span>
+                  {entry.mocked ? (
+                    <span className="hidden shrink-0 rounded bg-violet-400/15 px-1 py-0.5 text-[8px] font-bold uppercase text-violet-300 sm:block">
+                      mock
+                    </span>
+                  ) : null}
                   <span
                     className={cn(
                       'hidden shrink-0 text-[9px] font-bold sm:block',
@@ -176,7 +210,9 @@ export function NetworkPanel({ entries }: NetworkPanelProps) {
                     {durationLabel(entry)}
                   </span>
                 </button>
-                {expanded ? <NetworkDetails entry={entry} /> : null}
+                {expanded ? (
+                  <NetworkDetails entry={entry} onReplay={onReplay} onMock={onMock} />
+                ) : null}
               </div>
             )
           })
@@ -199,7 +235,20 @@ export function NetworkPanel({ entries }: NetworkPanelProps) {
   )
 }
 
-function NetworkDetails({ entry }: { entry: NetworkEntry }) {
+function NetworkDetails({
+  entry,
+  onReplay,
+  onMock,
+}: {
+  entry: NetworkEntry
+  onReplay?: (entry: NetworkEntry) => void
+  onMock?: (entry: NetworkEntry) => void
+}) {
+  const copy = (value: string, title: string) => {
+    void copyText(value)
+    toast({ title, variant: 'success' })
+  }
+
   return (
     <div className="mb-2 ml-5 rounded-lg border border-white/10 bg-white/[0.03] p-2.5 text-[10px]">
       <div className="break-all text-slate-200">
@@ -213,6 +262,7 @@ function NetworkDetails({ entry }: { entry: NetworkEntry }) {
         <Detail label="Duration" value={durationLabel(entry)} />
         <Detail label="Size" value={sizeLabel(entry)} />
         <Detail label="Started" value={formatTime(entry.startedAt)} />
+        <Detail label="Source" value={entry.mocked ? 'Mock response' : 'Network'} />
         {entry.contentType ? (
           <Detail label="Content type" value={entry.contentType} className="col-span-2" />
         ) : null}
@@ -225,16 +275,24 @@ function NetworkDetails({ entry }: { entry: NetworkEntry }) {
         </div>
       ) : null}
 
+      <HeadersBlock label="Request headers" headers={entry.requestHeaders} />
+      {entry.requestBody ? (
+        <div className="mt-2">
+          <div className="mb-1 text-slate-500">Request body</div>
+          <pre className="scrollbar-thin max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-md border border-white/10 bg-black/20 p-2 text-[10px] leading-relaxed text-slate-300">
+            {entry.requestBody}
+          </pre>
+        </div>
+      ) : null}
+      <HeadersBlock label="Response headers" headers={entry.responseHeaders} />
+
       {entry.bodyPreview ? (
         <div className="mt-2">
           <div className="mb-1 flex items-center justify-between text-slate-500">
             <span>Response preview</span>
             <button
               type="button"
-              onClick={() => {
-                void copyText(entry.bodyPreview ?? '')
-                toast({ title: 'Response copied', variant: 'success' })
-              }}
+              onClick={() => copy(entry.bodyPreview ?? '', 'Response copied')}
               className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-bold text-slate-400 transition hover:bg-white/5 hover:text-slate-200"
             >
               <Copy className="h-3 w-3" />
@@ -251,18 +309,51 @@ function NetworkDetails({ entry }: { entry: NetworkEntry }) {
         <p className="mt-2 text-amber-300">Waiting for response...</p>
       ) : null}
 
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => {
-            void copyText(entry.url)
-            toast({ title: 'URL copied', variant: 'success' })
-          }}
+          onClick={() => copy(entry.url, 'URL copied')}
           className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-bold text-slate-400 transition hover:bg-white/5 hover:text-slate-200"
         >
           <Copy className="h-3 w-3" />
           Copy URL
         </button>
+        <button
+          type="button"
+          onClick={() => copy(buildFetchSnippet(entry), 'fetch snippet copied')}
+          className="rounded px-1.5 py-0.5 font-bold text-slate-400 transition hover:bg-white/5 hover:text-slate-200"
+        >
+          Copy as fetch
+        </button>
+        <button
+          type="button"
+          onClick={() => copy(buildCurlSnippet(entry), 'curl command copied')}
+          className="rounded px-1.5 py-0.5 font-bold text-slate-400 transition hover:bg-white/5 hover:text-slate-200"
+        >
+          Copy as curl
+        </button>
+        {onReplay ? (
+          <button
+            type="button"
+            onClick={() => onReplay(entry)}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-bold text-cyan-300 transition hover:bg-white/5"
+            title="Replay this request in the preview"
+          >
+            <RotateCcw className="h-3 w-3" />
+            Replay
+          </button>
+        ) : null}
+        {onMock ? (
+          <button
+            type="button"
+            onClick={() => onMock(entry)}
+            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-bold text-violet-300 transition hover:bg-white/5"
+            title="Create a mock response for this request"
+          >
+            <Wand2 className="h-3 w-3" />
+            Mock response
+          </button>
+        ) : null}
         {/^https?:\/\//i.test(entry.url) ? (
           <a
             href={entry.url}
@@ -275,6 +366,25 @@ function NetworkDetails({ entry }: { entry: NetworkEntry }) {
           </a>
         ) : null}
       </div>
+    </div>
+  )
+}
+
+function HeadersBlock({
+  label,
+  headers,
+}: {
+  label: string
+  headers?: NetworkHeaders
+}) {
+  const rows = headers ? Object.entries(headers) : []
+  if (!rows.length) return null
+  return (
+    <div className="mt-2">
+      <div className="mb-1 text-slate-500">{label}</div>
+      <pre className="scrollbar-thin max-h-32 overflow-auto whitespace-pre-wrap break-words rounded-md border border-white/10 bg-black/20 p-2 text-[10px] leading-relaxed text-slate-300">
+        {rows.map(([name, value]) => `${name}: ${value}`).join('\n')}
+      </pre>
     </div>
   )
 }
